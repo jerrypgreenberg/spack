@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+nodelist="${SLURM_JOB_NODELIST:-${SLURM_NODELIST:-}}"
+if [[ -z "$nodelist" ]]; then
+    echo "generate_pbs_nodefile: SLURM_JOB_NODELIST is not set" >&2
+    exit 1
+fi
+
+job_id="${SLURM_JOB_ID:-${SLURM_JOBID:-local}}"
+nodefile="$(mktemp "/tmp/pbs_nodefile.${job_id}.XXXXXX")"
+
+mapfile -t nodes < <(scontrol show hostnames "$nodelist")
+
+# Expand SLURM_TASKS_PER_NODE (e.g., "32(x2),16" -> 32 32 16)
+counts=()
+if [[ -n "${SLURM_TASKS_PER_NODE:-}" ]]; then
+    IFS=',' read -ra parts <<< "$SLURM_TASKS_PER_NODE"
+    for part in "${parts[@]}"; do
+        if [[ "$part" =~ ^([0-9]+)\(x([0-9]+)\)$ ]]; then
+            val="${BASH_REMATCH[1]}"
+            mult="${BASH_REMATCH[2]}"
+            for ((i = 0; i < mult; i++)); do
+                counts+=("$val")
+            done
+        else
+            counts+=("$part")
+        fi
+    done
+else
+    ntasks="${SLURM_NTASKS:-${SLURM_NPROCS:-${#nodes[@]}}}"
+    per_node=$(( ntasks / ${#nodes[@]} ))
+    (( per_node < 1 )) && per_node=1
+    for ((i = 0; i < ${#nodes[@]}; i++)); do
+        counts+=("$per_node")
+    done
+fi
+
+for idx in "${!nodes[@]}"; do
+    count="${counts[$idx]:-1}"
+    for ((i = 0; i < count; i++)); do
+        echo "${nodes[$idx]}" >> "$nodefile"
+    done
+done
+
+echo "$nodefile"

@@ -1,0 +1,77 @@
+--- old/rungms	2026-12-04 21:07:33.444675306 -0800
++++ new/rungms	2026-12-07 12:32:20.262623373 -0800
+@@ -93,10 +93,15 @@
+ #       both Sun Grid Engine (SGE), and Portable Batch System (PBS).
+ #       See also a very old LoadLeveler "ll-gms" for some IBM systems.
+ #
+-set TARGET=sockets
+-set SCR=~/gamess/restart
+-set USERSCR=~/gamess/restart
++set TARGET=mpi
++set USERSCR=`pwd`
++if ( ! $?GAMESS_SCR )  then
++  set SCR=$PWD
++else
++  set SCR=$GAMESS_SCR
++endif
+ set GMSPATH=~/gamess
++source $GMSPATH/gms-files.csh
+ set DEL_OLD=yes
+ #
+ # Get any MDI-related options and remove them from the argument list
+@@ -186,21 +191,23 @@
+                       set SCHED=none
+ if ($?PBS_O_LOGNAME)  set SCHED=PBS
+ if ($?SGE_O_LOGNAME)  set SCHED=SGE
++if ($?SLURM_JOB_ID)    set SCHED=SLURM
+ if ($SCHED == SGE) then
+    set SCR=$TMPDIR
+    echo "SGE has assigned the following compute nodes to this run:"
+    uniq $TMPDIR/machines
+ endif
+ if ($SCHED == PBS) then
+-   #    our ISU clusters have different names for local working disk space.
+-   if ($?TMPDIR) then
+-      set SCR=$TMPDIR
+-   else
+-      set SCR=/scratch/$PBS_JOBID
+-   endif
+    echo "PBS has assigned the following compute nodes to this run:"
+    uniq $PBS_NODEFILE
+ endif
++if ($SCHED == SLURM) then
++   echo "SLURM has assigned the following compute nodes to this run:"
++   setenv PBS_NODEFILE `${GMSPATH}/generate_pbs_nodefile`
++   setenv PBS_NUM_PPN $SLURM_NTASKS_PER_NODE
++   uniq $PBS_NODEFILE
++endif
++
+ #
+ echo "Available scratch disk space (Kbyte units) at beginning of the job is"
+ df -k $SCR
+@@ -798,6 +805,7 @@
+             echo "MPI was given $NNODES nodes in SGE..."
+             breaksw
+          case PBS:
++         case SLURM:
+             uniq $PBS_NODEFILE $HOSTFILE
+             set NNODES=`wc -l $HOSTFILE`
+             set NNODES=$NNODES[1]
+@@ -1104,7 +1112,7 @@
+ 
+    case orte:
+       set echo
+-      orterun -np $NPROCS --npernode $PPN2 \
++      orterun -oversubscribe -np $NPROCS --npernode $PPN2 \
+               $GMSPATH/gamess.$VERNO.x < /dev/null
+       unset echo
+       breaksw
+@@ -1212,7 +1220,7 @@
+ #
+ if ($TARGET == cray-xt) then
+        #   path to binary, and number of cores per node.
+-   set GMSPATH=/u/sciteam/spruitt/gamess
++   set GMSPATH=/cm/shared/apps/spack/0.21.2/cpu/opt/spack/linux-rocky9-skylake_avx512/gcc-13.3.0/gamess-2024.07-c7hff5buvmakof7nf73howmrwcxfxvjo
+    set SMP_SIZE=16
+ 
+        # number of processes per node (TPN=tasks/node)

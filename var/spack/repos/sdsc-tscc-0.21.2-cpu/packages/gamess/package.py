@@ -204,7 +204,7 @@ setenv RISM                false
         make()
 
     def install(self, spec, prefix):
-        copy(join_path(os.path.dirname(self.module.__file__),'generate_pbs_nodefile'),prefix.g16)
+        copy(join_path(os.path.dirname(self.module.__file__),'generate_pbs_nodefile'),prefix)
         install_tree("auxdata", join_path(prefix, "auxdata"))
         install_tree("tools", join_path(prefix, "tools"))
         install("rungms", prefix)
